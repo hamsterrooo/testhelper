@@ -1,0 +1,14 @@
+# generowane w CI
+Spike.xcodeproj/
+Generated/
+build/
+ipa/
+*.ipa
+plists.txt
+build.log
+
+# systemowe
+.DS_Store
+.swiftpm/
+.build/
+xcuserdata/

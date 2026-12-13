@@ -1,0 +1,5 @@
+# LF wszedzie, zeby edycja na Windowsie nie psula YAML-a i skryptow na runnerze macOS
+* text=auto eol=lf
+*.swift text eol=lf
+*.yml text eol=lf
+*.md text eol=lf

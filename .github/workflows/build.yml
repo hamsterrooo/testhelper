@@ -1,0 +1,78 @@
+name: build-spike
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-spike-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Ustawiana jako zmienna repo (Settings > Secrets and variables > Actions > Variables)
+  BUNDLE_PREFIX: ${{ vars.BUNDLE_PREFIX }}
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Sprawdz prefix bundle ID
+        shell: bash
+        run: |
+          if [[ ! "$BUNDLE_PREFIX" =~ ^[a-z0-9]+(\.[a-z0-9-]+)+$ ]]; then
+            echo "Ustaw zmienna repo BUNDLE_PREFIX, np. com.twojnick (male litery, cyfry, kropki, myslniki)."
+            exit 1
+          fi
+
+      - name: Prefix bundle ID
+        shell: bash
+        run: sed -i '' "s|com\.CHANGEME|${BUNDLE_PREFIX}|g" project.yml
+
+      - name: Generate Xcode project
+        shell: bash
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Archive (bez podpisu)
+        shell: bash
+        run: |
+          xcodebuild archive \
+            -project Spike.xcodeproj -scheme SpikePhone \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/Spike.xcarchive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            2>&1 | tee build.log | tail -n 80
+
+      - name: Zloz IPA i sprawdz osadzony zegarek
+        shell: bash
+        run: |
+          APP=build/Spike.xcarchive/Products/Applications/SpikePhone.app
+          test -d "$APP" || { echo "Brak SpikePhone.app"; ls -R build/Spike.xcarchive/Products | head -50; exit 1; }
+          test -d "$APP/Watch/SpikeWatch.app" || { echo "BRAK osadzonego zegarka w Watch/"; ls -R "$APP" | head -50; exit 1; }
+          mkdir -p ipa/Payload
+          cp -R "$APP" ipa/Payload/
+          (cd ipa && zip -qr ../Spike-unsigned.ipa Payload)
+          {
+            echo "== iPhone Info.plist =="; plutil -p "$APP/Info.plist"
+            echo "== Watch Info.plist =="; plutil -p "$APP/Watch/SpikeWatch.app/Info.plist"
+          } > plists.txt
+          cat plists.txt
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: spike
+          path: |
+            Spike-unsigned.ipa
+            plists.txt
+            build.log
+          retention-days: 7
+          if-no-files-found: warn
